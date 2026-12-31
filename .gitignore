@@ -1,0 +1,14 @@
+# What build.cmd makes and copies up: the program and what .NET needs next to it.
+PfNowPlaying.exe
+PfNowPlaying.dll
+PfNowPlaying.deps.json
+PfNowPlaying.runtimeconfig.json
+WinRT.Runtime.dll
+Microsoft.Windows.SDK.NET.dll
+
+# What the program writes while it runs.
+NowPlaying.log
+
+source/bin/
+source/obj/
+source/out/

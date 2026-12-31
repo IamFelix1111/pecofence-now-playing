@@ -1,0 +1,28 @@
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- PfNowPlaying, the "正在播放" of a PecoFence script fence. build.cmd publishes it into the
+       folder above this one. It needs the .NET 10 runtime (the SDK builds it) and nothing else:
+       Windows' media sessions are reached through the projection of the .NET SDK. The version
+       of that projection is the one the NuGet cache had offline. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <WindowsSdkPackageVersion>10.0.26100.68-preview</WindowsSdkPackageVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>PfNowPlaying</AssemblyName>
+    <RootNamespace>PfNowPlaying</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>正在播放</Product>
+    <Description>PecoFence 脚本栅栏的“正在播放”：显示并控制 Windows 的系统媒体会话。</Description>
+    <Company></Company>
+    <Authors>local</Authors>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <RollForward>LatestMajor</RollForward>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+</Project>
