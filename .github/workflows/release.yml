@@ -1,0 +1,38 @@
+# A tag makes a release: v1.2.3 is a stable one, a tag with a dash in it (v1.2.3-pre.1,
+# v1.2.3-beta.2, v1.2.3-rc) is a pre-release (GitHub shows it as such and keeps it off
+# "latest"). The zip holds what a fence needs: NowPlaying.cmd with the six files build.cmd
+# copies, and README and LICENSE beside them.
+name: release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet publish source/PfNowPlaying.csproj -c Release -r win-x64 --self-contained false -o build/zfence
+      - name: Pack
+        shell: pwsh
+        run: |
+          Copy-Item NowPlaying.cmd,README.md,LICENSE build/zfence/
+          Compress-Archive -Path build/zfence/* -DestinationPath build/PfNowPlaying-win-x64.zip
+          Get-ChildItem build/*.zip
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $words = @('release','create',$env:TAG,'build/PfNowPlaying-win-x64.zip',
+            '--title',$env:TAG,'--generate-notes')
+          if ($env:TAG -like '*-*') { $words += '--prerelease' }
+          gh @words
