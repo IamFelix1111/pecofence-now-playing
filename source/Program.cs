@@ -41,6 +41,7 @@ internal static partial class Program
     static readonly Dictionary<string, Anchor> anchors = new(StringComparer.Ordinal);     // by app and place: where its song is counted on from (`Place`)
     static readonly Dictionary<string, string> numbers = new(StringComparer.Ordinal);     // an app and its song's title: the number its rows carry (the loop's thread alone)
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> apps = new(StringComparer.Ordinal);   // that number: the app
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> slots = new(StringComparer.Ordinal);  // that number: the slot its anchor is under
     static StreamWriter show = null!;
 
     // What is shown of one session.
@@ -206,28 +207,45 @@ internal static partial class Program
     // the song's end, nor before its start.
     static double Place(string slot, double told, double all, DateTime updated, bool playing, long now)
     {
-        anchors.TryGetValue(slot, out Anchor? a);
-        if (a is null || a.Told != updated)
+        lock (AnchorGate)
         {
-            // Counted from when the app told -- not from further than a day: such a time is no time.
-            double age = (DateTime.UtcNow - updated).TotalMilliseconds;
-            if (double.IsNaN(age) || age < 0 || age > 86_400_000) age = 0;
-            a = new Anchor { Told = updated, At = Within(told, all), Tick = now - (long)age, Playing = playing };
-            anchors[slot] = a;
+            anchors.TryGetValue(slot, out Anchor? a);
+            if (a is null || a.Told != updated)
+            {
+                // Counted from when the app told -- not from further than a day: such a time is no time.
+                double age = (DateTime.UtcNow - updated).TotalMilliseconds;
+                if (double.IsNaN(age) || age < 0 || age > 86_400_000) age = 0;
+                a = new Anchor { Told = updated, At = Within(told, all), Tick = now - (long)age, Playing = playing };
+                anchors[slot] = a;
+            }
+            else if (a.Playing != playing)
+            {
+                if (a.Playing) a.At = Within(a.At + (now - a.Tick) / 1000.0, all);     // was going on: where it got to
+                a.Tick = now;
+                a.Playing = playing;
+            }
+            return Within(a.At + (playing ? (now - a.Tick) / 1000.0 : 0), all);
         }
-        else if (a.Playing != playing)
-        {
-            if (a.Playing) a.At = Within(a.At + (now - a.Tick) / 1000.0, all);     // was going on: where it got to
-            a.Tick = now;
-            a.Playing = playing;
-        }
-        return Within(a.At + (playing ? (now - a.Tick) / 1000.0 : 0), all);
     }
+
+    static readonly object AnchorGate = new();     // `anchors`: the loop's thread reads, a click's thread nudges
 
     static double Within(double at, double all)
     {
         if (double.IsNaN(at) || at < 0) return 0;
         return all > 0 && at > all ? all : at;
+    }
+
+    // The fence itself moved the song (a seek it asked for): where it asked to go is where the bar
+    // is put at once -- an app tells Windows its place only now and then, and a bar that waited for
+    // the telling would lag (seen 2026-12-31). The app's next telling takes over.
+    static void Nudge(string slot, double at, double all, long now)
+    {
+        lock (AnchorGate)
+        {
+            anchors.TryGetValue(slot, out Anchor? a);
+            anchors[slot] = new Anchor { Told = a?.Told ?? DateTime.MinValue, At = Within(at, all), Tick = now, Playing = a?.Playing ?? false };
+        }
     }
 
     // For tries: every session as Windows holds it.
@@ -300,6 +318,7 @@ internal static partial class Program
             number = (numbers.Count + 1).ToString(Inv);
             numbers[slot] = number;
             apps[number] = info.App;
+            slots[number] = slot;
         }
         return number;
     }
@@ -462,6 +481,7 @@ internal static partial class Program
                 double from = t.StartTime.TotalSeconds, all = (t.EndTime - t.StartTime).TotalSeconds;
                 if (double.IsNaN(all) || all <= 0) return;
                 did = await session.TryChangePlaybackPositionAsync((long)((from + fraction!.Value * all) * 10_000_000));
+                if (did && slots.TryGetValue(rest, out string? slot)) Nudge(slot, from + fraction.Value * all, all, Environment.TickCount64);
                 break;
             }
             default: return;
